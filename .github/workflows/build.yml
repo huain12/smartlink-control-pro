@@ -1,0 +1,63 @@
+name: Build Debug APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK 34
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
+
+      - name: Unzip project source
+        run: |
+          set -euxo pipefail
+          rm -rf extracted
+          mkdir -p extracted
+          unzip -o smartlink-control-pro.zip -d extracted
+          echo "Extracted contents:"
+          find extracted -maxdepth 3 -print | sort
+          GRADLEW="$(find extracted -name gradlew -type f | head -n 1)"
+          if [ -z "$GRADLEW" ]; then
+            echo "gradlew not found in zip" >&2
+            find extracted -type f | sort
+            exit 1
+          fi
+          PROJECT_DIR="$(dirname "$GRADLEW")"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Project directory: $PROJECT_DIR"
+          ls -la "$PROJECT_DIR"
+
+      - name: Build debug APK
+        run: |
+          set -euxo pipefail
+          cd "$PROJECT_DIR"
+          sed -i 's/\r$//' gradlew || true
+          chmod +x gradlew
+          echo "sdk.dir=${ANDROID_HOME:-$ANDROID_SDK_ROOT}" > local.properties
+          ./gradlew :app:assembleDebug --stacktrace
+          echo "APK files:"
+          find . -path "*/build/outputs/apk/*" -name "*.apk" -exec ls -lh {} \;
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: smartlink-control-pro-debug-apk
+          path: |
+            extracted/**/app/build/outputs/apk/debug/*.apk
+            extracted/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
