@@ -5,6 +5,9 @@ on:
   push:
     branches: [ main ]
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -61,3 +64,20 @@ jobs:
             extracted/**/app/build/outputs/apk/debug/*.apk
             extracted/**/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      - name: Publish APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euxo pipefail
+          APK="$(find extracted -path '*/build/outputs/apk/debug/*.apk' -type f | head -n 1)"
+          test -n "$APK"
+          cp "$APK" smartlink-control-pro-debug.apk
+          ls -lh smartlink-control-pro-debug.apk
+          TAG="v1.0-debug"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" smartlink-control-pro-debug.apk --clobber
+          else
+            gh release create "$TAG" smartlink-control-pro-debug.apk --title "SmartLink Control Pro Debug APK" --notes "Debug APK built from smartlink-control-pro.zip with JDK 17 and Android SDK 34. Direct download: https://github.com/${{ github.repository }}/releases/download/v1.0-debug/smartlink-control-pro-debug.apk"
+          fi
+          gh release view "$TAG"
